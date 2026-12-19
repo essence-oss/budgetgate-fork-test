@@ -1,0 +1,44 @@
+name: Budget Gate (fork pull requests)
+
+on:
+  pull_request:
+    branches: [ "main" ]
+
+permissions:
+  contents: read
+
+jobs:
+  budget-check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Prepare fixture files
+        run: |
+          echo '{"schema_version":"2.0","functions":[]}' > baseline.json
+          echo '{}' > fixture.json
+          cat > fake-core.sh <<'EOF'
+          #!/usr/bin/env bash
+          if [ "$1" = "--version" ]; then
+            echo "budget-core 0.2.8-test"
+            exit 0
+          fi
+          echo "| function | CPU |"
+          echo "|---|---:|"
+          echo "| transfer | 123 |"
+          exit 0
+          EOF
+          chmod +x fake-core.sh
+      - name: Run Budget Gate
+        uses: essence-oss/soroban-budget-action@essence_oss/fix-soroban-budget-action-issues-121-122-124-126
+        with:
+          fixture-path: fixture.json
+          binary-path: ./fake-core.sh
+          baseline-path: baseline.json
+          report-path: budgetgate-report.md
+      - name: Upload the report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: budgetgate-report-${{ github.event.pull_request.number }}
+          path: budgetgate-report.md
+          if-no-files-found: ignore

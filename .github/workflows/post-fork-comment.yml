@@ -1,0 +1,44 @@
+name: Post Budget Gate comment
+
+on:
+  workflow_run:
+    workflows: [ "Budget Gate (fork pull requests)" ]
+    types: [ completed ]
+
+permissions:
+  contents: read
+  pull-requests: write
+  actions: read
+
+jobs:
+  post-comment:
+    runs-on: ubuntu-latest
+    if: ${{ github.event.workflow_run.conclusion != 'cancelled' }}
+    steps:
+      - name: Download all report artifacts
+        uses: actions/download-artifact@v4
+        with:
+          path: reports
+          run-id: ${{ github.event.workflow_run.id }}
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Find the report and its pull request number
+        id: find
+        run: |
+          report=$(find reports -name budgetgate-report.md | head -1)
+          if [ -z "$report" ]; then
+            echo "No Budget Gate report artifact found; skipping comment."
+            exit 0
+          fi
+          echo "report=$report" >> "$GITHUB_OUTPUT"
+          dir=$(dirname "$report")
+          pr=${dir##*-}
+          echo "pr=$pr" >> "$GITHUB_OUTPUT"
+
+      - name: Post the report
+        if: ${{ steps.find.outputs.report != '' }}
+        uses: essence-oss/soroban-budget-action@essence_oss/fix-soroban-budget-action-issues-121-122-124-126
+        with:
+          post-comment: 'true'
+          report-path: ${{ steps.find.outputs.report }}
+          pr-number: ${{ steps.find.outputs.pr }}
